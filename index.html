@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>易遇 </title>
+<style>
+  :root{
+    --card-w: 280px;
+    --card-h: 110px;
+    --radius: 18px;
+    --shadow: 0 8px 22px rgba(0,0,0,.12);
+    --font: ui-sans-serif, system-ui, -apple-system, "PingFang SC","Microsoft YaHei","Noto Sans SC",Segoe UI,Roboto,Helvetica,Arial,sans-serif;
+    --bg: #f6f7fb;
+  }
+  html,body{height:100%;margin:0;background:var(--bg);font-family:var(--font);-webkit-tap-highlight-color:transparent}
+  /* 顶部操作条（手机上可用来替代空格键） */
+  .topbar{
+    position:fixed; inset:0 0 auto 0; height:56px; display:flex; align-items:center; gap:8px;
+    padding:0 14px; background:rgba(255,255,255,.78); backdrop-filter:saturate(180%) blur(10px);
+    border-bottom:1px solid rgba(0,0,0,.06); z-index:10;
+  }
+  .btn{appearance:none;border:0;border-radius:999px;padding:10px 16px;font-size:14px;
+       box-shadow:var(--shadow);background:#111;color:#fff;cursor:pointer}
+  .btn.secondary{background:#6b7280}
+  .counter{margin-left:auto;color:#374151;font-size:13px}
+  /* 画布区域（放卡片） */
+  .stage{position:relative;width:100%;height:100%;padding-top:56px;overflow:hidden}
+  .card{
+    position:absolute; width:var(--card-w); height:var(--card-h);
+    display:flex; align-items:center; justify-content:center; text-align:center; padding:12px;
+    border-radius:var(--radius); box-shadow:var(--shadow); color:#111; font-size:15px; line-height:1.35; user-select:none;
+    transition:transform .12s ease;
+  }
+  .card:active{transform:scale(.98)}
+  /* 弹窗 */
+  .modal{position:fixed; inset:0; display:grid; place-items:center; background:rgba(0,0,0,.25); z-index:20}
+  .panel{width:min(92vw, 420px); border-radius:22px; background:#fff; box-shadow:var(--shadow); padding:20px}
+  .panel h1{margin:0 0 6px;font-size:20px;}
+  .panel p{margin:8px 0 16px; color:#374151; line-height:1.6; white-space:pre-wrap}
+  .panel .foot{display:flex; gap:10px; justify-content:flex-end}
+  .hint{position:fixed; right:12px; bottom:12px; color:#6b7280; font-size:12px}
+  /* 小屏优化 */
+  @media (max-width:420px){
+    :root{ --card-w: 88vw; --card-h: 108px }
+    .panel{width:92vw}
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <button id="spawn" class="btn">多看一点吧</button>
+  <button id="clear" class="btn secondary">清空</button>
+  <div class="counter">当前：<span id="count">0</span></div>
+</div>
+
+<div id="stage" class="stage" aria-label="card-stage"></div>
+<div class="hint">提示：点击单个卡片可删除；长按选中单个卡片并按空格（或点“清空”）删除所有卡片。</div>
+
+<!-- 首屏：姑姑，我终于找到你了…… -->
+<div id="firstModal" class="modal" role="dialog" aria-modal="true">
+  <div class="panel">
+    <h1>sfy$Sdt&*#</h1>
+    <p>姑姑，我终于找到你了……</p>
+    <div class="foot">
+      <button id="startBtn" class="btn">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 剧情 1：姑姑还是要走吗？（关闭时带乱码） -->
+<div id="story1" class="modal" style="display:none">
+  <div class="panel">
+    <h1>……</h1>
+    <p id="story1Text">姑姑还是要走吗？</p>
+    <div class="foot">
+      <button id="story1Close" class="btn secondary">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 剧情 2：我会一直等你（关闭即结束，不乱码） -->
+<div id="story2" class="modal" style="display:none">
+  <div class="panel">
+    <h1>……</h1>
+    <p>没关系，我会等你回来。<br>我会一直，一直，一直在原地等着你的。</p>
+    <div class="foot">
+      <button id="story2Close" class="btn secondary">关闭</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ===== 数据 ===== */
+const tips = [
+  "我们现在是爱人了。所以，我可以光明正大地吻你了？",
+  "程序和结果都不重要，你才重要。",
+  "所有的分别都是暂时的，我们一定会再次相会。",
+  "这一次，哪怕是暂时的，留在我身边吧。",
+  "让我陷你于不义，让我给你罗织罪名。你将永远无法脱身，为我留下来。",
+  "我不想你走，但我知道，你每次都会走。你不属于这个世界。",
+  "就今天，好不好？来当我的爱人。",
+  "我愿意放弃所有，包括你，来实现你的心愿。",
+  "你在的时候，我就感觉我缺的那一半终于被补上了。",
+  "所有的残缺都不复存在，余生只有圆满。",
+  "你要记得回来找我，千万别忘了。",
+  "我想我再也等不起一个十年了，一个根本不知道还能不能再见到你的十年。",
+  "姑姑，别怕。",
+  "你要是再走了，我就不听你的话了。",
+  "我会去找你的。",
+  "这个世界上如果没有你，那么该是如何的了无生趣。"
+];
+const colors = [
+  "#ffd7e0","#cde7ff","#d9f7d9","#e9e4ff","#fff3bf","#f5d0fe",
+  "#ffe4e6","#d1fae5","#fee2e2","#fde68a","#bae6fd","#fecaca"
+];
+
+/* ===== 工具 ===== */
+const rand = (min, max) => Math.floor(Math.random()*(max-min+1))+min;
+const pick = arr => arr[Math.floor(Math.random()*arr.length)];
+
+/* ===== 元素 ===== */
+const stage = document.getElementById('stage');
+const firstModal = document.getElementById('firstModal');
+const story1 = document.getElementById('story1');
+const story1Text = document.getElementById('story1Text');
+const story2 = document.getElementById('story2');
+const countEl = document.getElementById('count');
+
+let total = 0;
+let batchMode = false;
+
+function updateCount(){ countEl.textContent = total; }
+
+function spawnOne(){
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.style.background = pick(colors);
+  card.style.transform = `rotate(${rand(-6,6)}deg)`;
+
+  const W = stage.clientWidth, H = stage.clientHeight;
+  const cw = parseInt(getComputedStyle(card).width) || 280;
+  const ch = parseInt(getComputedStyle(card).height) || 110;
+  const x = rand(0, Math.max(0, W - cw));
+  const y = rand(56, Math.max(56, H - ch));
+  card.style.left = x+'px';
+  card.style.top  = y+'px';
+  card.textContent = pick(tips);
+
+  stage.appendChild(card);
+  total++; updateCount();
+
+  card.addEventListener('click', e => { e.stopPropagation(); card.remove(); total--; updateCount(); });
+}
+
+function spawnBatch(n=60, interval=40){
+  batchMode = true;
+  let i = 0;
+  const t = setInterval(() => {
+    spawnOne();
+    if (++i >= n) clearInterval(t);
+  }, interval);
+}
+
+function clearAll(){
+  stage.querySelectorAll('.card').forEach(c => c.remove());
+  total = 0; updateCount();
+}
+
+/* ===== 乱码抖动（剧情1用） ===== */
+function glitchOnce(el, text, frames=8, delay=80){
+  const charset = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789……%$#@!?￥';
+  let i = 0;
+  const timer = setInterval(()=>{
+    if (i++ < frames){
+      el.textContent = [...text].map(ch => Math.random()<0.4 ? charset[rand(0, charset.length-1)] : ch).join('');
+    }else{
+      clearInterval(timer);
+      el.textContent = text;
+      setTimeout(()=>{ story1.style.display = 'none'; story2.style.display='grid'; }, 180);
+    }
+  }, delay);
+}
+
+/* ===== 交互 ===== */
+// 首屏开始
+document.getElementById('startBtn').addEventListener('click', ()=>{
+  firstModal.style.display = 'none';
+  spawnBatch(120, 40);
+});
+
+// 顶栏按钮
+document.getElementById('spawn').addEventListener('click', ()=> spawnBatch(40, 40));
+document.getElementById('clear').addEventListener('click', ()=>{
+  if (batchMode){ clearAll(); batchMode=false; story1.style.display='grid'; }
+});
+
+// 空白区操作：点新增一波 / 双击清空
+stage.addEventListener('click', ()=> batchMode && spawnBatch(20, 30));
+stage.addEventListener('dblclick', ()=> batchMode && clearAll());
+
+// 键盘空格：从批量 → 剧情1
+window.addEventListener('keydown', (e)=>{
+  if (e.code === 'Space' && batchMode){
+    e.preventDefault();
+    clearAll(); batchMode = false;
+    story1.style.display = 'grid';
+  }
+});
+
+// 剧情1：关闭时触发乱码，再进入剧情2
+document.getElementById('story1Close').addEventListener('click', ()=>{
+  glitchOnce(story1Text, "姑姑还是要走吗？");
+});
+
+// 剧情2：关闭即结束（清屏）
+document.getElementById('story2Close').addEventListener('click', ()=>{
+  story2.style.display = 'none';
+  // 结束：可以选择跳转空白，或显示一句结束语
+  document.body.innerHTML = '<div style="display:grid;place-items:center;height:100vh;color:#6b7280;font:16px var(--font);">……</div>';
+});
+</script>
+</body>
+</html>
